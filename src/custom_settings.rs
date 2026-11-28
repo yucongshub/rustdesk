@@ -52,6 +52,9 @@ pub fn apply() {
             (keys::OPTION_DIRECT_SERVER, "N"),
             (keys::OPTION_ENABLE_AUDIO, "N"),
             (keys::OPTION_ENABLE_CAMERA, "N"),
+            // 官方的自动更新会从官方服务器下载官方版并覆盖安装，定制全部丢失。
+            // 更新只走自建 API 提示 + 手动从公司下载页面安装（check_update_via_api）。
+            (keys::OPTION_ALLOW_AUTO_UPDATE, "N"),
         ],
     );
     fill(
