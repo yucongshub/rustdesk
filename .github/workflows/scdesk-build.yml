@@ -4,6 +4,7 @@ name: Build the flutter version of the RustDesk (scdesk)
 # - 只构建 Windows x86_64（flutter）和 macOS x86_64/aarch64
 # - Windows 的 exe、msi 和 macOS 的 dmg 分别发布（不再打包成 unsigned.tar.gz）
 # - 可手动触发（workflow_dispatch）
+# - macOS：拷入 service 后重新签名（scdesk-sign-macos.sh），可用固定的自签名证书 SCDESK_MAC_P12_*
 # 同步官方时，对照 flutter-build.yml 中对应 job 的改动更新本文件。
 
 on:
@@ -56,7 +57,7 @@ env:
   VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
   VCPKG_CMAKE_VERSION: "4.3.0"
   ARMV7_VCPKG_COMMIT_ID: "6f29f12e82a8293156836ad81cc9bf5af41fe836" # 2025.01.13, got "/opt/artifacts/vcpkg/vcpkg: No such file or directory" with latest version
-  VERSION: "1.5.3-1"
+  VERSION: "1.5.3-2"
   NDK_VERSION: "r28c"
   #signing keys env variable checks
   ANDROID_SIGNING_KEY: "${{ secrets.ANDROID_SIGNING_KEY }}"
@@ -583,6 +584,17 @@ jobs:
             sed -i -e "s/MACOSX_DEPLOYMENT_TARGET = [0-9]*.[0-9]*;/MACOSX_DEPLOYMENT_TARGET = ${MIN_MACOS_VERSION};/" flutter/macos/Runner.xcodeproj/project.pbxproj
           fi
           ./build.py --flutter --hwcodec --unix-file-copy-paste ${{ matrix.job.extra-build-args }}
+
+      # build.py 在 flutter 签名之后才拷入 service，原签名失效，下载后提示“已损坏，无法打开”。
+      # 这里重新签名：配置了自签名证书时用它（升级后权限保留），否则用临时签名。见脚本说明。
+      - name: Re-sign app (scdesk)
+        env:
+          SCDESK_MAC_P12_BASE64: ${{ secrets.SCDESK_MAC_P12_BASE64 }}
+          SCDESK_MAC_P12_PASSWORD: ${{ secrets.SCDESK_MAC_P12_PASSWORD }}
+        run: |
+          bash ./.github/scripts/scdesk-sign-macos.sh \
+            ./flutter/build/macos/Build/Products/Release/RustDesk.app \
+            ./flutter/macos/Runner/Release.entitlements
 
       - name: create unsigned dmg
         if: env.UPLOAD_ARTIFACT == 'true'
