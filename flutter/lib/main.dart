@@ -141,6 +141,7 @@ void runMainApp(bool startService) async {
   }
   await Future.wait([gFFI.abModel.loadCache(), gFFI.groupModel.loadCache()]);
   gFFI.userModel.refreshCurrentUser();
+  gFFI.userModel.startLoginCheck();
   runApp(App());
 
   bool? alwaysOnTop;
@@ -181,6 +182,7 @@ void runMobileApp() async {
   draggablePositions.load();
   await Future.wait([gFFI.abModel.loadCache(), gFFI.groupModel.loadCache()]);
   gFFI.userModel.refreshCurrentUser();
+  gFFI.userModel.startLoginCheck();
   runApp(App());
   await initUniLinks();
 }
