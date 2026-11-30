@@ -259,8 +259,12 @@ async fn start_hbbs_sync_async() {
                         if let Some(err) = rsp.remove("error") {
                             if err == "inactive" {
                                 log::info!("session is inactive, logging out");
+                                // 清空后台自己的 token，不再用失效的 token 发心跳。
+                                // 界面的退出登录以界面每分钟调用 /api/currentUser 为准（user_model.dart 的
+                                // startLoginCheck）：后台与界面不在同一进程时（macOS、Windows），这里的通知送不到界面；
+                                // 原来经 CM 进程转发的做法也送不到（CM 只在被远程时运行，且只能推送给自己）。
                                 *ACCESS_TOKEN.write().unwrap() = "".to_owned();
-                                // Direct push for same-process scenario (macOS)
+                                // 后台与界面同进程时（Android 等）直接通知界面，比定时检查更快
                                 if !crate::common::is_cm() {
                                     let mut data = HashMap::new();
                                     data.insert("name", "logout");
@@ -269,16 +273,6 @@ async fn start_hbbs_sync_async() {
                                         crate::flutter::APP_TYPE_MAIN,
                                         serde_json::ser::to_string(&data).unwrap_or("".to_owned()),
                                     );
-                                }
-                                // Also send empty token to CM IPC for cross-process scenario (Windows)
-                                if let Ok(mut c) = crate::ipc::connect(1000, "_cm").await {
-                                    c.send(&crate::ipc::Data::Config((
-                                        "access_token".to_owned(),
-                                        Some("".to_owned()),
-                                    )))
-                                    .await
-                                    .ok();
-                                    log::info!("sent empty access_token to CM for UI logout");
                                 }
                                 continue;
                             }

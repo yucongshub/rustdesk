@@ -114,6 +114,47 @@ class UserModel {
     }
   }
 
+  // 定制：已登录时，主界面每 60 秒确认一次登录是否仍有效。服务端会话过期或被管理员注销后，
+  // 界面及时退出登录。不依赖后台进程的心跳通知（macOS/Windows 上后台与界面不在同一进程，通知送不到）。
+  // 只请求 /api/currentUser，不像 refreshCurrentUser 那样同时刷新地址簿和分组。
+  static const _loginCheckInterval = Duration(seconds: 60);
+  Timer? _loginCheckTimer;
+
+  void startLoginCheck() {
+    _loginCheckTimer?.cancel();
+    _loginCheckTimer =
+        Timer.periodic(_loginCheckInterval, (_) => _checkLoginValid());
+  }
+
+  Future<void> _checkLoginValid() async {
+    if (bind.isDisableAccount() || refreshingUser) return;
+    final token = bind.mainGetLocalOption(key: 'access_token');
+    if (token == '') return;
+    try {
+      final url = await bind.mainGetApiServer();
+      final body = {
+        'id': await bind.mainGetMyId(),
+        'uuid': await bind.mainGetUuid()
+      };
+      final response = await http.post(Uri.parse('$url/api/currentUser'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $token'
+          },
+          body: json.encode(body));
+      // 期间重新登录过（token 已变化）时，不处理这次的结果
+      if (bind.mainGetLocalOption(key: 'access_token') != token) return;
+      final status = response.statusCode;
+      // 与 refreshCurrentUser 相同：只有服务端明确返回 401/400 才退出登录；网络错误等保持登录
+      if (status == 401 || status == 400) {
+        debugPrint('Login is no longer valid ($status), logging out');
+        await reset(resetOther: status == 401);
+      }
+    } catch (e) {
+      debugPrint('Failed to check login: $e');
+    }
+  }
+
   static Map<String, dynamic>? getLocalUserInfo() {
     final userInfo = bind.mainGetLocalOption(key: 'user_info');
     if (userInfo == '') {
