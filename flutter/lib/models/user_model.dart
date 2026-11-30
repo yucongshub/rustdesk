@@ -282,6 +282,9 @@ class UserModel {
   /// data. Returns an empty list when no API server is configured or a
   /// successful response contains no third-party login options.
   static Future<List<dynamic>> queryOidcLoginOptions() async {
+    // 定制：移动端（Android/iOS）只用账号密码登录，不显示统一身份认证（OIDC）按钮。
+    // 手机上要跳到浏览器登录、再切回应用，体验较差；PC 端照常显示。
+    if (isMobile) return [];
     final url = await bind.mainGetApiServer();
     if (url.trim().isEmpty) return [];
     final resp = await http.get(Uri.parse('$url/api/login-options'));
